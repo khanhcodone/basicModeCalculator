@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+   <head>
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <title>Windows 11 Calculator</title>
+      <style>
+         /* Phần CSS: định dạng giao diện máy tính */
+         body {
+            background-color: #f3f6fb;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: "Segoe UI", sans-serif;
+         }
+
+         .calculator {
+            background: #f9fbfd;
+            border-radius: 20px;
+            box-shadow: 0 4px 25px rgba(0, 0, 0, 0.1);
+            width: 340px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+         }
+
+         .display {
+            /* Khu vực hiển thị biểu thức nhỏ và kết quả lớn */
+            background: #f3f3f3;
+            border-radius: 10px;
+            padding: 10px 15px;
+            margin-bottom: 15px;
+            min-height: 80px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            justify-content: flex-end;
+            overflow: hidden;
+         }
+
+         .expression {
+            font-size: 1rem;
+            color: #555;
+            margin-bottom: 4px;
+         }
+
+         .main-display {
+            /* Số lớn hiện ra cho người dùng */
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #000;
+            word-wrap: break-word;
+         }
+
+         .buttons {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+         }
+
+         button {
+            height: 55px;
+            font-size: 1.2rem;
+            border: none;
+            border-radius: 12px;
+            background: #fff;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            cursor: pointer;
+            transition: all 0.15s ease;
+         }
+
+         button:hover {
+            background: #e8f0fe;
+         }
+
+         button:active {
+            background: #d2e3fc;
+            transform: scale(0.97);
+         }
+
+         .operator {
+            background: #eaf0f8;
+         }
+
+         .equal {
+            background: #0078d4;
+            color: white;
+         }
+
+         .equal:hover {
+            background: #006cc1;
+         }
+
+         .span-2 {
+            grid-column: span 2;
+         }
+      </style>
+   </head>
+   <body>
+      <!-- Container chính của máy tính -->
+      <div class="calculator">
+         <!-- Khu vực hiển thị: gồm 'expression' (ví dụ: 12 + ) và 'display' (kết quả hiện tại) -->
+         <div class="display">
+            <div id="expression" class="expression"></div>
+            <div id="display" class="main-display">0</div>
+         </div>
+
+         <!-- Các nút bấm của máy tính. Mỗi nút gọi 1 hàm JS qua onclick -->
+         <div class="buttons">
+            <button class="operator" onclick="inputOperator('%')">%</button>
+            <button onclick="clearEntry()">CE</button>
+            <button onclick="clearAll()">C</button>
+            <button onclick="backspace()">⌫</button>
+
+            <button onclick="inputFunction('1/x')">1/x</button>
+            <button onclick="inputFunction('x2')">x²</button>
+            <button onclick="inputFunction('sqrt')">√x</button>
+            <button class="operator" onclick="inputOperator('*')">×</button>
+
+            <button onclick="inputDigit('7')">7</button>
+            <button onclick="inputDigit('8')">8</button>
+            <button onclick="inputDigit('9')">9</button>
+            <button class="operator" onclick="inputOperator('/')">÷</button>
+
+            <button onclick="inputDigit('4')">4</button>
+            <button onclick="inputDigit('5')">5</button>
+            <button onclick="inputDigit('6')">6</button>
+            <button class="operator" onclick="inputOperator('-')">−</button>
+
+            <button onclick="inputDigit('1')">1</button>
+            <button onclick="inputDigit('2')">2</button>
+            <button onclick="inputDigit('3')">3</button>
+            <button class="operator" onclick="inputOperator('+')">+</button>
+
+            <button onclick="toggleSign()">+/-</button>
+            <button onclick="inputDigit('0')">0</button>
+            <button onclick="inputDot()">.</button>
+            <button class="equal" onclick="calculate()">=</button>
+         </div>
+      </div>
+
+      <script>
+         // --- Tham chiếu đến DOM ---
+         // 'display' hiển thị số lớn, 'expressionDisplay' hiển thị biểu thức nhỏ hơn phía trên
+         let display = document.getElementById("display");
+         let expressionDisplay = document.getElementById("expression");
+
+         // --- Trạng thái máy tính ---
+         // currentInput: chuỗi số đang nhập/hiển thị (dùng chuỗi để giữ '.' và '-').
+         let currentInput = "0";
+         // prevInput: giá trị trước khi nhập phép toán (ví dụ: khi nhập 12 +, prevInput = 12)
+         let prevInput = "";
+         // operator: lưu phép toán hiện tại ('+', '-', '*', '/')
+         let operator = "";
+         // justCalculated: cờ báo vừa mới nhấn '=' hoặc thực hiện hàm (dùng để reset hoặc lặp phép tính)
+         let justCalculated = false;
+
+         // Lưu phép toán cuối cùng để hỗ trợ phép tính lặp (ví dụ nhấn '=' nhiều lần)
+         let lastOperator = "";
+         let lastOperand = "";
+
+         // Điều chỉnh kích thước font theo độ dài chuỗi để chữ không tràn
+         function autoResizeFont() {
+            const displayEl = document.getElementById("display");
+            const len = displayEl.textContent.length;
+            if (len <= 10) displayEl.style.fontSize = "2.5rem";
+            else if (len <= 15) displayEl.style.fontSize = "2rem";
+            else if (len <= 20) displayEl.style.fontSize = "1.6rem";
+            else displayEl.style.fontSize = "1.3rem";
+         }
+
+         // Cập nhật DOM hiển thị số hiện tại
+         function updateDisplay() {
+            display.textContent = currentInput;
+            autoResizeFont();
+         }
+
+         // Cập nhật dòng biểu thức nhỏ phía trên (ví dụ: "12 +")
+         function updateExpression(expr) {
+            expressionDisplay.textContent = expr;
+         }
+
+         // Xử lý khi người dùng nhập 1 chữ số
+         function inputDigit(digit) {
+            // Nếu vừa mới tính xong và nhập số mới -> bắt đầu một phép toán mới
+            if (justCalculated) {
+               currentInput = digit;
+               justCalculated = false;
+               updateExpression(""); // xóa biểu thức cũ
+            } else {
+               // Nếu đang hiển thị '0' thì thay bằng chữ số mới, còn không thì nối chuỗi
+               if (currentInput === "0") currentInput = digit;
+               else currentInput += digit;
+            }
+            updateDisplay();
+         }
+
+         // Thêm dấu chấm thập phân nếu chưa có
+         function inputDot() {
+            if (!currentInput.includes(".")) {
+               currentInput += ".";
+               updateDisplay();
+            }
+         }
+
+         // Xóa entry hiện tại (chỉ số đang nhập)
+         function clearEntry() {
+            currentInput = "0";
+            updateDisplay();
+         }
+
+         // Xóa toàn bộ trạng thái máy tính
+         function clearAll() {
+            currentInput = "0";
+            prevInput = "";
+            operator = "";
+            lastOperator = "";
+            lastOperand = "";
+            updateDisplay();
+            updateExpression("");
+         }
+
+         // Xóa ký tự cuối (backspace)
+         function backspace() {
+            currentInput = currentInput.slice(0, -1);
+            if (currentInput === "") currentInput = "0";
+            updateDisplay();
+         }
+
+         // Gọi khi người dùng nhấn nút phép toán (+ - * / hoặc %)
+         function inputOperator(op) {
+            // Xử lý %: chuyển giá trị hiện tại thành phần trăm
+            if (op === "%" && currentInput !== "") {
+               currentInput = String(parseFloat(currentInput) / 100);
+               updateDisplay();
+               return;
+            }
+
+            // Nếu đang có phép toán nối tiếp (ví dụ 2 + 3 +) và chưa vừa tính, thực hiện phép toán trước
+            if (operator && !justCalculated) calculate(false);
+
+            // Lưu giá trị hiện tại vào prevInput, set operator và reset currentInput để nhập số tiếp
+            prevInput = currentInput;
+            operator = op;
+            currentInput = "0";
+            updateExpression(`${prevInput} ${convertOperatorSymbol(op)}`);
+         }
+
+         // Chuẩn hóa số để tránh float precision issues khi hiển thị
+         function formatNumber(num) {
+            if (isNaN(num)) return "Error";
+            if (Number.isInteger(num)) return num.toString();
+            // Giữ tối đa 15 chữ số chính xác
+            return parseFloat(num.toPrecision(15)).toString();
+         }
+
+         // Các hàm toán học một ngón: sqrt, x^2, 1/x
+         function inputFunction(func) {
+            let value = parseFloat(currentInput);
+            let exprText = "";
+            switch (func) {
+               case "sqrt":
+                  exprText = `√(${currentInput})`;
+                  value = Math.sqrt(value);
+                  break;
+               case "x2":
+                  exprText = `sqr(${currentInput})`;
+                  value = value ** 2;
+                  break;
+               case "1/x":
+                  exprText = `1/(${currentInput})`;
+                  value = 1 / value;
+                  break;
+            }
+            currentInput = formatNumber(value);
+            updateDisplay();
+            updateExpression(exprText);
+            justCalculated = true; // đánh dấu đã thực hiện 1 phép tính
+         }
+
+         // Đổi dấu số (+/-)
+         function toggleSign() {
+            if (currentInput.startsWith("-")) {
+               currentInput = currentInput.slice(1);
+            } else if (currentInput !== "0") {
+               currentInput = "-" + currentInput;
+            }
+            updateDisplay();
+         }
+
+         // Hàm tính toán chính
+         // showEq=true: sẽ hiển thị biểu thức dạng 'a + b ='
+         function calculate(showEq = true) {
+            // Nếu không có phép toán đang chờ xử lý thì bỏ qua
+            if (operator === "" && !justCalculated) return;
+
+            let a, b;
+
+            // Nếu mới vừa nhấn '=' và có phép toán cuối cùng, hỗ trợ lặp phép tính (nhấn '=' nhiều lần)
+            if (justCalculated && lastOperator && lastOperand !== "") {
+               a = parseFloat(currentInput);
+               b = parseFloat(lastOperand);
+               operator = lastOperator;
+            } else {
+               // Thông thường: prevInput là a, currentInput là b
+               a = parseFloat(prevInput);
+               b = parseFloat(currentInput);
+            }
+
+            let result = 0;
+            switch (operator) {
+               case "+":
+                  result = a + b;
+                  break;
+               case "-":
+                  result = a - b;
+                  break;
+               case "*":
+                  result = a * b;
+                  break;
+               case "/":
+                  // Trường hợp chia cho 0 -> báo lỗi
+                  result = b === 0 ? "Error" : a / b;
+                  break;
+            }
+
+            // Lưu lại phép toán cuối cùng để hỗ trợ tính lặp
+            lastOperator = operator;
+            lastOperand = b;
+
+            if (showEq)
+               updateExpression(
+                  `${a} ${convertOperatorSymbol(operator)} ${b} =`
+               );
+
+            // Hiển thị kết quả, reset trạng thái phép toán hiện tại
+            currentInput = formatNumber(result);
+            prevInput = "";
+            operator = "";
+            justCalculated = true;
+            updateDisplay();
+         }
+
+         // Chuyển ký hiệu phép toán sang ký hiệu hiển thị (ví dụ '*' -> '×')
+         function convertOperatorSymbol(op) {
+            switch (op) {
+               case "*":
+                  return "×";
+               case "/":
+                  return "÷";
+               default:
+                  return op;
+            }
+         }
+      </script>
+   </body>
+</html>
